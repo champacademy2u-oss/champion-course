@@ -5605,9 +5605,15 @@ function isLeadRegistrationToday(lead, now = new Date()) {
 
 const CHAMP_LEARNING_LEAD_SOURCE = 'Champ Learning Landing Page';
 const CHAMP_PREVIEW_LEAD_SOURCE = 'Champ Preview Landing Page';
+const META_SUMMIT_LEAD_SOURCE = 'Meta Lead Form';
 
 function isChampLearningLead(lead) {
-  return lead.source === CHAMP_LEARNING_LEAD_SOURCE;
+  return lead.source === CHAMP_LEARNING_LEAD_SOURCE
+    || (lead.source === META_SUMMIT_LEAD_SOURCE && lead.campaignId === 'champ-summit-2027');
+}
+
+function previewLeadSourceLabel(lead) {
+  return lead.source === META_SUMMIT_LEAD_SOURCE ? 'Lead Form' : 'Website';
 }
 
 function isChampPreviewLead(lead) {
@@ -5628,7 +5634,7 @@ function setPreviewLeadSyncStatus(message) {
 }
 
 function previewLeadPlaceholder(tbody, message) {
-  tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:40px;color:var(--muted)">' + message + '</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:40px;color:var(--muted)">' + message + '</td></tr>';
   updatePreviewBulkBar();
 }
 
@@ -5763,7 +5769,7 @@ window.filterPreviewLeadsTable = function() {
   const phoneQuery = /^[+0-9(). -]+$/.test(query) ? whatsappBulkCore.normalizeMalaysiaPhone(query) : null;
   const includes = value => String(value ?? '').toLowerCase().includes(query);
   const filtered = !query ? leads : leads.filter(l =>
-    includes(l.name) || includes(l.phone) || includes(l.email) || includes(l.state) ||
+    includes(l.name) || includes(l.phone) || includes(l.email) || includes(l.state) || includes(previewLeadSourceLabel(l)) ||
     (phoneQuery?.valid && whatsappBulkCore.normalizeMalaysiaPhone(l.phone).phone === phoneQuery.phone)
   );
   renderPreviewLeadsRows(filtered, leads.length, Boolean(query));
@@ -5824,9 +5830,10 @@ function renderPreviewLeadsRows(leads, totalCount, hasSearch = false) {
         <td><span class="badge" style="background:rgba(99,102,241,0.1);color:#6366F1;border:1px solid rgba(99,102,241,0.2);font-size:12px;">${escapeHtml(l.state || '-')}</span></td>
         <td style="font-size:12px;color:var(--muted);">${dateStr}</td>
         <td style="font-size:12px;white-space:nowrap;">${formatPreviewLeadRegistrationFee(l)}</td>
+        <td>${previewLeadSourceLabel(l)}</td>
         <td style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
           ${wa}
-          <button class="mini-button" type="button" data-preview-edit data-id="${escapeHtml(l.id || '')}" data-source="Champ Learning Landing Page">Edit</button>
+          <button class="mini-button" type="button" data-preview-edit data-id="${escapeHtml(l.id || '')}" data-source="${escapeHtml(l.source)}">Edit</button>
           <button class="mini-button" style="background:rgba(239,68,68,0.12);color:#ef4444;border-color:rgba(239,68,68,0.3);" onclick="deletePreviewLead('${escapeHtml(l.id || '')}', this)" title="删除这条记录">🗑</button>
         </td>
       </tr>
@@ -5847,7 +5854,7 @@ window.exportPreviewLeadsCSV = async function() {
     leads = leads.filter(isChampLearningLead);
     if (!leads.length) { toast('暂时没有数据可以导出'); return; }
 
-    const headers = ['编号','姓名','电话','Email','州属','报名日期与时间（马来西亚）'];
+    const headers = ['编号','姓名','电话','Email','州属','报名日期与时间（马来西亚）','来源'];
     const rows = leads.map((l, i) => [
       i + 1,
       l.name,
@@ -5855,6 +5862,7 @@ window.exportPreviewLeadsCSV = async function() {
       l.email,
       l.state,
       formatLeadRegistrationTime(l),
+      previewLeadSourceLabel(l),
     ]);
 
     const csvContent = [headers, ...rows]
@@ -6183,6 +6191,12 @@ window.LandingLeadImport?.init({
   parseDate: registrationParseValue,
   refresh: () => window.loadChampPreviewLeads(),
   notify: toast,
+});
+
+window.SummitLeadImport?.init({
+  db: () => _db,
+  parseFile: parseLeadFile,
+  refresh: () => window.loadPreviewLeads({ server: true }),
 });
 
 window.PreviewLeadEditor?.init({

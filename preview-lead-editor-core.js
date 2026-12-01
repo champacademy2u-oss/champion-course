@@ -1,6 +1,6 @@
 (function exposePreviewLeadEditorCore(root) {
   'use strict';
-  const SOURCES = Object.freeze(['Champ Preview Landing Page', 'Champ Learning Landing Page']);
+  const SOURCES = Object.freeze(['Champ Preview Landing Page', 'Champ Learning Landing Page', 'Meta Lead Form']);
   const FIELDS = Object.freeze(['name', 'phone', 'email', 'state']);
   const STORAGE_KEY = 'preview_leads_static';
   class EditError extends Error {}

@@ -1,4 +1,4 @@
-const CACHE_NAME = "lead-center-v39-login-speed";
+const CACHE_NAME = "lead-center-v40-summit-lead-forms";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,7 +9,7 @@ const ASSETS = [
   "./ebook-reply.js?v=20261007-five-step",
   "./ebook-reply.css?v=20261007-five-step",
   "./crm-auth.js?v=20261201-login-speed",
-  "./app.js?v=20261201-login-speed",
+  "./app.js?v=20261201-summit-lead-forms",
   "./preview-visitor-stage.js?v=20261123-private-visitor-reports",
   "./crm-visitor-dashboard.css?v=20261123-private-visitor-reports",
   "./customer-receipts.js?v=20261201-report-loading",
@@ -18,7 +18,8 @@ const ASSETS = [
   "./customer-receipts-document.js",
   "./customer-receipts-brand.js",
   "./customer-receipts.css?v=20261120-receipts",
-  "./preview-lead-editor-core.js?v=20261116-business-edit",
+  "./preview-lead-editor-core.js?v=20261201-summit-lead-forms",
+  "./summit-lead-import.js?v=20261201-summit-lead-forms",
   "./preview-lead-editor.js?v=20261116-business-edit",
   "./preview-lead-editor.css?v=20261116-business-edit",
   "./landing-lead-import-core.js?v=20261116-phone-fix",

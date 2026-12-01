@@ -829,6 +829,8 @@
                 <button class="text-button" onclick="clearPreviewSelection()" style="min-height:32px; font-size:13px;">取消</button>
               </div>
               <button class="text-button" id="refreshPreviewLeadsBtn" onclick="loadPreviewLeads({server:true})" style="font-weight:700;">🔄 刷新</button>
+              <button class="text-button primary" id="summitLeadImportButton" type="button">⬆ 导入大会 Lead Form</button>
+              <input id="summitLeadImportInput" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden />
               <button class="text-button" id="exportPreviewLeadsBtn" onclick="exportPreviewLeadsCSV()" style="font-weight:700;">⬇ Export CSV</button>
               <a id="connectPreviewWhatsappBusiness" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" class="text-button" style="text-decoration:none; font-weight:700;">连接 WhatsApp Business</a>
               <a href="https://champacademy.asia/preview" target="_blank" class="text-button primary" style="text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:6px;">🔗 打开 Preview 页</a>
@@ -860,11 +862,12 @@
                   <th>州属</th>
                   <th>报名日期与时间（马来西亚）</th>
                   <th scope="col" style="white-space:nowrap;">报名费用</th>
+                  <th scope="col">来源</th>
                   <th style="width:120px">操作</th>
                 </tr>
               </thead>
               <tbody id="previewLeadsBody">
-                <tr><td colspan="9" style="text-align:center; color:var(--muted); padding:40px;">正在加载...</td></tr>
+                <tr><td colspan="10" style="text-align:center; color:var(--muted); padding:40px;">正在加载...</td></tr>
               </tbody>
             </table>
           </div>
@@ -1196,6 +1199,12 @@
       <p id="landingImportStatus" role="status" aria-live="polite"></p>
       <div class="modal-footer"><button class="text-button" id="landingImportCancel" type="button">关闭</button><button class="text-button primary" id="landingImportConfirm" type="button" disabled>确认导入到 Landing Leads</button></div>
     </dialog>
+    <dialog id="summitLeadImportDialog" class="landing-import-dialog" aria-labelledby="summitLeadImportTitle">
+      <div class="modal-header"><h3 id="summitLeadImportTitle">导入大会 Lead Form</h3></div>
+      <p class="muted">只新增 2027 营销大会的 Meta 表单报名，现有 Website 报名保持不变。</p>
+      <p id="summitLeadImportStatus" role="status" aria-live="polite"></p>
+      <div class="modal-footer"><button class="text-button" id="summitLeadImportClose" type="button">关闭</button><button class="text-button primary" id="summitLeadImportConfirm" type="button" disabled>确认导入</button></div>
+    </dialog>
     <dialog id="previewLeadEditDialog" class="preview-lead-edit-dialog" aria-labelledby="previewLeadEditTitle" aria-describedby="previewLeadEditStatus">
       <div class="modal-header"><div><h3 id="previewLeadEditTitle">编辑名单</h3><p id="previewLeadEditSource" class="muted"></p></div><button class="text-button" type="button" id="previewLeadEditClose" aria-label="关闭编辑窗口">✕</button></div>
       <form id="previewLeadEditForm" novalidate>
@@ -1228,9 +1237,10 @@
           "./preview-followup.js?v=20261018-preview-followup",
           "./landing-lead-import-core.js?v=20261116-phone-fix",
           "./landing-lead-import.js?v=20261116-phone-fix",
-          "./preview-lead-editor-core.js?v=20261116-business-edit",
+          "./preview-lead-editor-core.js?v=20261201-summit-lead-forms",
           "./preview-lead-editor.js?v=20261116-business-edit",
-          "./app.js?v=20261201-login-speed",
+          "./summit-lead-import.js?v=20261201-summit-lead-forms",
+          "./app.js?v=20261201-summit-lead-forms",
           "./preview-visitor-stage.js?v=20261123-private-visitor-reports"
         ],
         reports: [
