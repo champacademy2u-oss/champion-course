@@ -4554,6 +4554,11 @@ elements.saveTemplatesBtn.addEventListener("click", () => {
 
 
 async function generateEnrollmentPDF(courseFilter) {
+  try { await window.crmAuth?.loadReportLibraries?.(); }
+  catch {
+    toast("PDF 工具载入失败，请刷新页面后重试。");
+    return;
+  }
   if (typeof html2pdf === 'undefined') {
     toast("PDF library not loaded. Please wait a moment or check your internet connection.");
     return;
@@ -4926,8 +4931,17 @@ async function initFromFirebase() {
   try {
     toast('⏳ 正在从云端加载数据...');
 
+    // Independent reads start together; a slow config request must not add
+    // its entire latency to each customer collection request.
+    const [leadsSnap, previewsSnap, videosSnap, templatesDoc, zoomDoc, layoutDoc] = await Promise.all([
+      _db.collection('leads').get(),
+      _db.collection('previews').get(),
+      _db.collection('videos').get(),
+      _db.collection('config').doc('templates').get(),
+      _db.collection('config').doc('zoom').get(),
+      _db.collection('config').doc('layout').get()
+    ]);
     // Load leads
-    const leadsSnap = await _db.collection('leads').get();
     if (!leadsSnap.empty) {
       const fbLeads = leadsSnap.docs.map(d => d.data());
       state.leads = mergeDuplicateLeads(fbLeads.map(sanitizeLead));
@@ -4935,21 +4949,18 @@ async function initFromFirebase() {
     }
 
     // Load previews
-    const previewsSnap = await _db.collection('previews').get();
     if (!previewsSnap.empty) {
       state.previews = previewsSnap.docs.map(d => d.data());
       saveJson(storageKeys.previews, state.previews);
     }
 
     // Load videos
-    const videosSnap = await _db.collection('videos').get();
     if (!videosSnap.empty) {
       state.videos = videosSnap.docs.map(d => d.data());
       saveJson(storageKeys.videos, state.videos);
     }
 
     // Load templates
-    const templatesDoc = await _db.collection('config').doc('templates').get();
     if (templatesDoc.exists) {
       state.templates = { ...defaultTemplates, ...templatesDoc.data() };
       saveJson(storageKeys.templates, state.templates);
@@ -4957,14 +4968,12 @@ async function initFromFirebase() {
 
     // Load editable Zoom event settings. No WhatsApp credentials or admin
     // phone numbers are stored in this public-facing configuration document.
-    const zoomDoc = await _db.collection('config').doc('zoom').get();
     if (zoomDoc.exists) {
       state.zoomSettings = normalizeZoomSettings(zoomDoc.data());
       crmSessionStorage.setItem(storageKeys.zoomSettings, JSON.stringify(state.zoomSettings));
     }
 
     // Load layout config
-    const layoutDoc = await _db.collection('config').doc('layout').get();
     if (layoutDoc.exists) {
       const layout = layoutDoc.data();
       if (layout.customGroups) crmSessionStorage.setItem('lead_center_custom_groups', JSON.stringify(layout.customGroups));

@@ -1,4 +1,4 @@
-const CACHE_NAME = "lead-center-v38-unlimited-read-access";
+const CACHE_NAME = "lead-center-v39-login-speed";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,11 +8,11 @@ const ASSETS = [
   "./ebook-reply-core.js?v=20261007-five-step",
   "./ebook-reply.js?v=20261007-five-step",
   "./ebook-reply.css?v=20261007-five-step",
-  "./crm-auth.js?v=20261123-unlimited-read-access",
-  "./app.js?v=20261123-shared-password-auth",
+  "./crm-auth.js?v=20261201-login-speed",
+  "./app.js?v=20261201-login-speed",
   "./preview-visitor-stage.js?v=20261123-private-visitor-reports",
   "./crm-visitor-dashboard.css?v=20261123-private-visitor-reports",
-  "./customer-receipts.js?v=20261120-receipts",
+  "./customer-receipts.js?v=20261201-report-loading",
   "./customer-receipts-core.js",
   "./customer-receipts-client.js",
   "./customer-receipts-document.js",

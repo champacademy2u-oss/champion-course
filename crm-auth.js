@@ -9,6 +9,7 @@
   const badge = document.getElementById("crmAuthBadge");
   const logoutButton = document.getElementById("crmLogoutButton");
   const MAX_CLOCK_SKEW_SECONDS = 5 * 60;
+  const LOGIN_TIMEOUT_MS = 15000;
   const loginUrl = String(
     window.CRM_AUTH_CONFIG?.loginUrl
       || window.CRM_AUTH_CONFIG?.apiBaseUrl
@@ -18,6 +19,9 @@
   let firebaseApp = null;
   let auth = null;
   let appLoaded = false;
+  let applicationPromise = null;
+  let reportLibrariesPromise = null;
+  let reloadRequired = false;
   let closingSession = false;
   let activeKind = "";
   let refreshingForServiceWorker = false;
@@ -61,10 +65,10 @@
     });
   }
 
-  async function accessKind(user) {
+  async function accessKind(user, forceRefresh = true) {
     if (!user || user.isAnonymous) return "";
     try {
-      const token = await user.getIdTokenResult(true);
+      const token = await user.getIdTokenResult(forceRefresh);
       if (token.claims?.admin === true && token.claims?.role === "crm_shared_admin") {
         if (token.claims?.firebase?.sign_in_provider !== "custom") return "";
         const authTime = Number(token.claims?.auth_time);
@@ -85,20 +89,44 @@
   function loadClassicScript(src) {
     return new Promise((resolve, reject) => {
       const script = document.createElement("script");
+      const timeout = window.setTimeout(() => finish(new Error("功能载入超时，请刷新页面后重试。")), 20000);
+      let settled = false;
+      function finish(error) {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        if (error) { script.remove(); reject(error); }
+        else resolve();
+      }
       script.src = src;
+      // Insert every ordered classic script together. Browsers fetch them in
+      // parallel while async=false preserves dependency execution order.
       script.async = false;
-      script.addEventListener("load", resolve, { once: true });
-      script.addEventListener("error", () => reject(new Error(`无法载入 ${src}`)), { once: true });
+      script.addEventListener("load", () => finish(), { once: true });
+      script.addEventListener("error", () => finish(new Error("功能载入失败，请刷新页面后重试。")), { once: true });
       document.body.appendChild(script);
     });
   }
 
   async function loadCrmApplication() {
     if (appLoaded) return;
-    const scripts = window.CRM_APP_SCRIPTS || {};
-    for (const src of scripts.classic || []) await loadClassicScript(src);
-    await Promise.all((scripts.modules || []).map(src => import(src)));
-    appLoaded = true;
+    if (!applicationPromise) {
+      const scripts = window.CRM_APP_SCRIPTS || {};
+      applicationPromise = (async () => {
+        await Promise.all((scripts.classic || []).map(loadClassicScript));
+        await Promise.all((scripts.modules || []).map(src => import(src)));
+        appLoaded = true;
+      })();
+    }
+    return applicationPromise;
+  }
+
+  function loadReportLibraries() {
+    if (!window.__CRM_AUTH_ACTIVE || closingSession) return Promise.reject(new Error("请先登入 CRM。"));
+    if (!reportLibrariesPromise) {
+      reportLibrariesPromise = Promise.all((window.CRM_APP_SCRIPTS?.reports || []).map(loadClassicScript));
+    }
+    return reportLibrariesPromise;
   }
 
   function showAuthenticated(kind) {
@@ -113,7 +141,11 @@
   async function openCrm(user, kind) {
     showAuthenticated(kind);
     setStatus("正在安全载入 CRM…", true);
-    await loadCrmApplication();
+    try { await loadCrmApplication(); }
+    catch (error) {
+      reloadRequired = true;
+      throw error;
+    }
     document.body.classList.remove("crm-auth-pending", "crm-auth-locked");
     document.body.classList.add("crm-auth-ready");
     gate.setAttribute("aria-hidden", "true");
@@ -173,6 +205,7 @@
   }
 
   window.crmAuth = {
+    loadReportLibraries,
     user: null,
     kind: "",
     getIdToken: async forceRefresh => {
@@ -187,6 +220,8 @@
 
   async function submitPassword(event) {
     event.preventDefault();
+    if (reloadRequired) { window.location.reload(); return; }
+    if (submitButton.disabled || appLoaded || closingSession) return;
     const password = passwordInput.value;
     if (!password) {
       setStatus("请输入密码。");
@@ -197,7 +232,14 @@
     setBusy(true);
     setStatus("正在验证密码…", true);
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    let establishingSession = false;
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      if (establishingSession) {
+        submitButton.textContent = "请刷新后重试";
+        setStatus("建立安全登入超时，请刷新页面后重试。");
+      }
+    }, LOGIN_TIMEOUT_MS);
     try {
       const response = await fetch(loginUrl, {
         method: "POST",
@@ -208,35 +250,48 @@
         body: JSON.stringify({ password }),
         signal: controller.signal
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.customToken) {
+      if (!response.ok) {
+        if (response.status === 401) throw new Error("密码不正确，请重新输入。");
         if (response.status === 429) throw new Error("尝试次数过多，请稍后再试。");
-        if (response.status === 503) throw new Error("登入服务尚未启用，请联系负责人。");
-        throw new Error("密码不正确，请重新输入。");
+        if (response.status === 403) throw new Error("此网站不允许登入 CRM，请联系负责人。");
+        throw new Error("登入服务暂时无法使用，请稍后再试。");
+      }
+      const data = await response.json().catch(() => null);
+      if (controller.signal.aborted) throw controller.signal.reason;
+      if (typeof data?.customToken !== "string" || !data.customToken) {
+        throw new Error("登入服务暂时无法使用，请稍后再试。");
       }
 
-      await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
-      const credential = await auth.signInWithCustomToken(data.customToken);
-      const kind = await accessKind(credential.user);
-      if (kind !== "shared") throw new Error("管理员授权无效，请联系负责人。");
+      establishingSession = true;
       passwordInput.value = "";
+      submitButton.textContent = "正在建立安全登入…";
+      setStatus("密码已验证，正在建立安全登入…", true);
+      const credential = await auth.signInWithCustomToken(data.customToken);
+      if (controller.signal.aborted) throw controller.signal.reason;
+      const kind = await accessKind(credential.user, false);
+      if (controller.signal.aborted) throw controller.signal.reason;
+      if (kind !== "shared") throw new Error("管理员授权无效，请联系负责人。");
+      window.clearTimeout(timeout);
       await openCrm(credential.user, kind);
     } catch (error) {
-      if (auth?.currentUser && !appLoaded) await auth.signOut().catch(() => {});
-      const timedOut = error?.name === "AbortError";
+      window.clearTimeout(timeout);
+      const timedOut = controller.signal.aborted;
       setStatus(timedOut ? "连接超时，请检查网络后重试。" : (error?.message || "暂时无法登入，请稍后再试。"));
+      if (establishingSession && auth?.currentUser && !appLoaded) await auth.signOut().catch(() => {});
       passwordInput.select();
     } finally {
-      window.clearTimeout(timeout);
       setBusy(false);
+      if (reloadRequired) submitButton.textContent = "刷新后重试";
     }
   }
 
   async function boot() {
+    submitButton.disabled = true;
     if (!gate || !form || !window.firebase?.auth || !window.FIREBASE_CONFIG) {
       setStatus("登入服务无法载入，请刷新页面。待解决前不会显示客户资料。");
       return;
     }
+    setStatus("正在检查登入状态…", true);
     try {
       firebaseApp = firebase.apps?.length ? firebase.app() : firebase.initializeApp(window.FIREBASE_CONFIG);
       auth = firebase.auth(firebaseApp);
@@ -250,13 +305,16 @@
         await clearSensitiveBrowserData();
         document.body.classList.remove("crm-auth-pending");
         document.body.classList.add("crm-auth-locked");
+        setBusy(false);
         setStatus("");
         passwordInput.focus();
       }
 
       auth.onIdTokenChanged(async nextUser => {
         if (!appLoaded || closingSession) return;
-        const nextKind = await accessKind(nextUser);
+        // Forcing a refresh here emits another onIdTokenChanged event and
+        // starts a refresh loop. Firebase refreshes expired tokens itself.
+        const nextKind = await accessKind(nextUser, false);
         if (!nextKind) await lockCrm();
       });
       window.setInterval(async () => {
@@ -265,7 +323,8 @@
         if (!nextKind) await lockCrm();
       }, 15 * 60 * 1000);
     } catch {
-      setStatus("登入服务暂时无法使用。待恢复前不会显示客户资料。");
+      setStatus("登入或功能载入失败，请刷新页面后重试。客户资料仍保持隐藏。");
+      if (reloadRequired) { setBusy(false); submitButton.textContent = "刷新后重试"; }
       document.body.classList.remove("crm-auth-pending");
       document.body.classList.add("crm-auth-locked");
     }

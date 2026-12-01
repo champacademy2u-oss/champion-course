@@ -1218,10 +1218,6 @@
     <script>
       window.CRM_APP_SCRIPTS = {
         classic: [
-          "./jspdf.umd.min.js",
-          "./jspdf.plugin.autotable.min.js",
-          "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
-          "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js",
           "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js",
           "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js",
           "./whatsapp-bulk-core.js?v=20260828-emoji-direct",
@@ -1234,15 +1230,21 @@
           "./landing-lead-import.js?v=20261116-phone-fix",
           "./preview-lead-editor-core.js?v=20261116-business-edit",
           "./preview-lead-editor.js?v=20261116-business-edit",
-          "./app.js?v=20261123-shared-password-auth",
+          "./app.js?v=20261201-login-speed",
           "./preview-visitor-stage.js?v=20261123-private-visitor-reports"
         ],
+        reports: [
+          "./jspdf.umd.min.js",
+          "./jspdf.plugin.autotable.min.js",
+          "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+          "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"
+        ],
         modules: [
-          "./customer-receipts.js?v=20261120-receipts",
+          "./customer-receipts.js?v=20261201-report-loading",
           "./champ-library.js?v=20261113-upload-check"
         ]
       };
     </script>
-    <script src="./crm-auth.js?v=20261123-unlimited-read-access"></script>
+    <script src="./crm-auth.js?v=20261201-login-speed"></script>
   </body>
 </html>

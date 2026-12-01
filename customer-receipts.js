@@ -210,6 +210,7 @@ async function download() {
     let record;
     if (state.record?.revision > 0 && state.record.status !== 'draft') { record = await cloud.get(state.record.id); updateRecord(record); }
     else { syncInput(); record = recordForPreview(state.input); }
+    await window.crmAuth?.loadReportLibraries?.();
     const pdf = await receiptPdf(record, { logoData: LOGO_DATA, signatureData: state.signatureData, jsPDF: window.jspdf?.jsPDF });
     const prefix = record.status === 'draft' ? 'DRAFT-' : record.status === 'void' ? 'VOID-' : '';
     const file = `${prefix}${record.number || 'Champ-' + documentInfo(record.type).prefix}`.replace(/[^A-Za-z0-9._-]/g, '_') + '.pdf';
