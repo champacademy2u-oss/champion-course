@@ -233,6 +233,7 @@
     setStatus("正在验证密码…", true);
     const controller = new AbortController();
     let establishingSession = false;
+    const requestStartedAt = Date.now();
     const timeout = window.setTimeout(() => {
       controller.abort();
       if (establishingSession) {
@@ -250,6 +251,11 @@
         body: JSON.stringify({ password }),
         signal: controller.signal
       });
+      window.__CRM_LOGIN_METRICS = {
+        requestMs: Date.now() - requestStartedAt,
+        serverTiming: response.headers?.get?.("Server-Timing") || "",
+        httpStatus: response.status
+      };
       if (!response.ok) {
         if (response.status === 401) throw new Error("密码不正确，请重新输入。");
         if (response.status === 429) throw new Error("尝试次数过多，请稍后再试。");

@@ -261,3 +261,48 @@ test('every protected CRM API uses the unified shared-admin authorization path',
     assert.match(source, /requireAdmin\(req\)/, `${file} must use the unified Firebase admin verifier`);
   }
 });
+
+test('admin persistence and signing start together, and the token waits for both', async () => {
+  let resolveGrant, resolveToken;
+  const calls=[];
+  const handler=createCrmSessionHandler({secret:'synthetic-secret',repository:{
+    recordAttempt:async()=>{calls.push('rate');return{blocked:false}},
+    ensureSharedAdmin:()=>{calls.push('grant');return new Promise(resolve=>{resolveGrant=resolve})}
+  },auth:{createCustomToken:()=>{calls.push('sign');return new Promise(resolve=>{resolveToken=resolve})}}});
+  const res=response(),work=handler(request({password:'synthetic-secret'}),res);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,['rate','grant','sign']);
+  resolveToken('synthetic-token');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(res.body,'','a signed token must not escape before the admin grant succeeds');
+  resolveGrant();await work;
+  assert.equal(res.statusCode,200);assert.equal(JSON.parse(res.body).customToken,'synthetic-token');
+  assert.match(res.header('server-timing'),/rate_limit;dur=\d+(?:\.\d+)?/);
+  assert.match(res.header('server-timing'),/admin_access;dur=/);
+  assert.match(res.header('server-timing'),/token_sign;dur=/);
+  assert.equal(res.header('access-control-expose-headers'),'Server-Timing, Retry-After');
+});
+
+test('failure to persist the admin grant cannot return the concurrently signed token', async () => {
+  const handler=createCrmSessionHandler({secret:'synthetic-secret',repository:{
+    recordAttempt:async()=>({blocked:false}),ensureSharedAdmin:async()=>{throw new Error('private server detail')}
+  },auth:{createCustomToken:async()=>'must-not-escape'}});
+  const res=response();await handler(request({password:'synthetic-secret'}),res);
+  assert.equal(res.statusCode,503);assert.doesNotMatch(res.body,/must-not-escape|private server detail/);
+});
+
+test('blocked attempts never prepare an admin grant or token', async () => {
+  let prepared=0;
+  const handler=createCrmSessionHandler({secret:'synthetic-secret',repository:{
+    recordAttempt:async()=>({blocked:true,retryAfterMs:1000}),ensureSharedAdmin:async()=>{prepared++}
+  },auth:{createCustomToken:async()=>{prepared++}}});
+  const res=response();await handler(request({password:'synthetic-secret'}),res);
+  assert.equal(res.statusCode,429);assert.equal(prepared,0);assert.equal(res.header('retry-after'),'1');
+});
+
+test('timing headers contain durations without secrets, addresses or tokens', async () => {
+  const deps=fakeDependencies(),handler=createCrmSessionHandler({secret:'synthetic-secret',...deps});
+  const res=response();await handler(request({password:''}),res);
+  assert.equal(res.statusCode,401);assert.match(res.header('server-timing'),/^total;dur=\d+(?:\.\d+)?$/);
+  assert.doesNotMatch(res.header('server-timing'),/synthetic-secret|203\.0\.113|test-custom-token/);
+  assert.equal(res.header('cache-control'),'no-store, max-age=0');
+});

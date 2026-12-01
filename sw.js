@@ -1,4 +1,4 @@
-const CACHE_NAME = "lead-center-v40-summit-lead-forms";
+const CACHE_NAME = "lead-center-v41-login-server-timing";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,7 +8,7 @@ const ASSETS = [
   "./ebook-reply-core.js?v=20261007-five-step",
   "./ebook-reply.js?v=20261007-five-step",
   "./ebook-reply.css?v=20261007-five-step",
-  "./crm-auth.js?v=20261201-login-speed",
+  "./crm-auth.js?v=20261201-login-server-timing",
   "./app.js?v=20261201-summit-lead-forms",
   "./preview-visitor-stage.js?v=20261123-private-visitor-reports",
   "./crm-visitor-dashboard.css?v=20261123-private-visitor-reports",

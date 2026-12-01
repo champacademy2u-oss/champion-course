@@ -1,4 +1,5 @@
-import { db, fieldValue, firebaseApp } from './_firebase.js';
+import admin from 'firebase-admin';
+import { fieldValue, firebaseApp } from './_firebase.js';
 import { createCrmSessionHandler, DEFAULT_CRM_SHARED_UID } from '../lib/crm-session.js';
 
 function allowedOrigins() {
@@ -6,10 +7,24 @@ function allowedOrigins() {
     .split(',').map(value => value.trim()).filter(Boolean));
 }
 
+// A dedicated client keeps the login transport independent of legacy APIs.
+// No snapshot listeners are used here, so REST avoids loading gRPC at login.
+let loginFirestore = null;
+function loginDb() {
+  if (loginFirestore) return loginFirestore;
+  const appName = 'champ-crm-login-rest';
+  const app = admin.apps.find(app => app?.name === appName)
+    || admin.initializeApp(firebaseApp().options, appName);
+  const client = app.firestore();
+  client.settings({ preferRest: true });
+  loginFirestore = client;
+  return loginFirestore;
+}
+
 const repository = {
   async recordAttempt({ key, success, now, maxAttempts, windowMs, blockMs }) {
-    const ref = db().collection('crm_login_rate_limits').doc(key);
-    return db().runTransaction(async transaction => {
+    const ref = loginDb().collection('crm_login_rate_limits').doc(key);
+    return loginDb().runTransaction(async transaction => {
       const snapshot = await transaction.get(ref);
       const current = snapshot.exists ? snapshot.data() : {};
       const blockedUntil = Number(current.blockedUntil) || 0;
@@ -36,7 +51,7 @@ const repository = {
     });
   },
   async ensureSharedAdmin(uid, role) {
-    await db().collection('crm_admins').doc(uid).set({
+    await loginDb().collection('crm_admins').doc(uid).set({
       active: true,
       role,
       updatedAt: fieldValue().serverTimestamp()
@@ -47,7 +62,9 @@ const repository = {
 const handler = createCrmSessionHandler({
   secret: process.env.CRM_SHARED_LOGIN_PASSWORD,
   uid: process.env.CRM_SHARED_ADMIN_UID || DEFAULT_CRM_SHARED_UID,
-  auth: firebaseApp().auth(),
+  auth: {
+    createCustomToken: (...args) => firebaseApp().auth().createCustomToken(...args)
+  },
   repository,
   allowedOrigins: allowedOrigins()
 });

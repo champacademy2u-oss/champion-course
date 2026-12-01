@@ -278,3 +278,16 @@ test('the shared password is never embedded in public source', async () => {
   assert.doesNotMatch(source, /CRM_SHARED_LOGIN_PASSWORD\s*=\s*["'][^"']+["']/);
   assert.doesNotMatch(source, /password\s*:\s*["'][^"']+["']/);
 });
+
+
+test('login diagnostics keep only numeric duration, status and safe timing headers', async () => {
+  const page = await loginPage({ fetchLogin: async () => ({ ok: true, status: 200,
+    headers: { get: () => 'rate_limit;dur=2.0, total;dur=3.0' },
+    json: async () => ({ customToken: 'test-token' }) }) });
+  await page.submit();
+  const metrics = page.window.__CRM_LOGIN_METRICS;
+  assert.equal(typeof metrics.requestMs, 'number');
+  assert.equal(metrics.httpStatus, 200);
+  assert.equal(metrics.serverTiming, 'rate_limit;dur=2.0, total;dur=3.0');
+  assert.doesNotMatch(JSON.stringify(metrics), /test-token|test-input/);
+});
