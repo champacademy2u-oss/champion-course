@@ -96,6 +96,7 @@
       return node;
     }
 
+    let custom = null;
     let windowDays = 7, generation = 0, destroyed = false, pending;
     const view = element('div', 'pva');
     const controls = element('div', 'pva-controls');
@@ -106,7 +107,9 @@
     for (const days of WINDOWS) {
       const node = button(`近 ${days} 天`);
       node.addEventListener('click', () => {
-        if (windowDays !== days) {
+        if (custom || windowDays !== days) {
+          custom = null;
+          rangeError.textContent = "";
           windowDays = days;
           refresh();
         }
@@ -114,6 +117,41 @@
       buttons.set(days, node);
       rangeOptions.append(node);
     }
+    const rangeFields = element('div', 'pva-range-options');
+    const inputs = ['开始日期', '结束日期'].map(name => {
+      const label = element('label', '', name);
+      const input = element('input', 'pva-button');
+      input.type = 'date';
+      label.append(input);
+      rangeFields.append(label);
+      return input;
+    });
+    const updateBounds = () => {
+      const today = Date.now();
+      for (const input of inputs) {
+        input.min = formatMYTDay(today - 29 * DAY);
+        input.max = formatMYTDay(today);
+      }
+    };
+    updateBounds();
+    inputs[0].value = formatMYTDay(Date.now() - 6 * DAY);
+    inputs[1].value = inputs[1].max;
+    const rangeError = element('p', 'pva-note');
+    rangeError.setAttribute('role', 'alert');
+    const apply = button('查询自选日期');
+    apply.addEventListener('click', () => {
+      updateBounds();
+      const [start, end] = inputs.map(input => input.value);
+      if (!inputs.every(input => input.value && input.validity.valid) || start > end) {
+        rangeError.textContent = '请选择近 30 天内有效的开始及结束日期，开始日期不能晚于结束日期。';
+        return;
+      }
+      rangeError.textContent = '';
+      custom = {start, end};
+      refresh();
+    });
+    rangeFields.append(apply);
+    rangeGroup.append(rangeFields, rangeError);
     const refreshButton = button('刷新');
     refreshButton.setAttribute('aria-label', '刷新访客分析');
     refreshButton.addEventListener('click', refresh);
@@ -205,9 +243,10 @@
       const controller = new AbortController();
       pending = controller;
       const deadline = setTimeout(() => controller.abort(), 12_000);
-      const days = windowDays;
-      for (const [optionDays, node] of buttons) node.setAttribute('aria-pressed', String(optionDays === days));
-      dateRange.textContent = '马来西亚时间 · 以会话首次记录计入日期';
+      const selected = custom;
+      const days = selected ? (Date.parse(selected.end) - Date.parse(selected.start)) / DAY + 1 : windowDays;
+      for (const [optionDays, node] of buttons) node.setAttribute('aria-pressed', String(!selected && optionDays === days));
+      dateRange.textContent = '马来西亚时间 · 按所选时段内首次记录归类，只计时段内关联的报名';
       status.className = 'pva-status';
       status.textContent = '正在读取匿名访客分析…';
       report.setAttribute('aria-busy', 'true');
@@ -217,11 +256,12 @@
       refreshButton.setAttribute('aria-label', '刷新访客分析');
 
       try {
-        const response = await load(days, { signal: controller.signal });
+        const response = await load(days, { signal: controller.signal, selected });
         if (request !== generation) return;
         if (controller.signal.aborted) throw invalidReport();
         const stats = checkReport(response, days);
-        dateRange.textContent = stats.startDay + ' 至 ' + stats.endDay + '（含今天） · 马来西亚时间';
+        if (selected && (stats.startDay !== selected.start || stats.endDay !== selected.end)) throw invalidReport();
+        dateRange.textContent = stats.startDay + ' 至 ' + stats.endDay + '（含首尾两天） · 马来西亚时间';
         if (response.truncated) {
           report.append(element('p', 'pva-warning', '已达到读取上限：只显示已读取的会话，数量及转化率不代表完整时段。可缩短时段再查看。'));
         }
@@ -237,13 +277,14 @@
         const breakdowns = element('div', 'pva-breakdowns');
         breakdowns.append(breakdown('访问来源（全部会话）', stats.sources), breakdown('设备类型（全部会话）', stats.devices));
         report.append(metrics(stats),
-          element('p', 'pva-note', '「仍待观察」指最近一次记录距今不足 24 小时或记录时间不完整。所有「尚未报名」均为当前状态；访客之后仍可报名。30 秒与 60 秒两组有重叠，不应相加。'),
+          element('p', 'pva-note', '「仍待观察」指最近一次记录距今不足 24 小时或记录时间不完整。「尚未报名」以所选时段读取到的记录为准；访客之后仍可报名。30 秒与 60 秒两组有重叠，不应相加。'),
           sectionTable(stats.sections), breakdowns,
           element('p', 'pva-note', '只统计' + scope + '同意后的匿名会话。转化率 = 已关联成功报名的会话 ÷ 已记录的会话；不会计入无法关联的报名，也不会显示访客身份。'));
       } catch (error) {
         if (request !== generation) return;
         status.className = 'pva-status pva-warning';
         status.textContent = error?.status === 401 ? '访客分析授权已失效。请退出后重新输入 CRM 密码，或使用获授权的 Google 管理员账号。'
+          : error?.status === 400 && selected ? '所选日期已超出可查范围，请重新选取近 30 天内的日期。'
           : error?.status === 429 ? '已达到统计读取限额，请稍后再试。'
           : '统计服务尚未开启或暂时无法核对数据。请稍后重试。';
         refreshButton.textContent = '重试';
@@ -365,9 +406,9 @@
         && next.user?.isAnonymous !== true;
     }
 
-    async function load(next, days, signal) {
+    async function load(next, days, signal, selected) {
       if (!next.uid || !current(next) || typeof next.user?.getIdToken !== 'function') throw failure(401);
-      if (![7, 14, 30].includes(days)) throw failure(503);
+      if (!selected && ![7, 14, 30].includes(days)) throw failure(503);
       let token;
       try { token = await awaitSignal(next.user.getIdToken(), signal); }
       catch (error) { throw failure(authFailures.has(error?.code) ? 401 : 503); }
@@ -376,12 +417,14 @@
       if (typeof token !== 'string' || token.length > maxTokenLength
         || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token) || /[^A-Za-z0-9_.-]/.test(token)) throw failure(401);
 
-      const url = `${reportOrigin}${config.endpoint}?days=${days}`;
+      const query = selected ? new URLSearchParams(selected).toString() : `days=${days}`;
+      const url = `${reportOrigin}${config.endpoint}?${query}`;
       const response = await awaitSignal(fetch(url, {
         method: 'GET', headers: { Authorization: `Bearer ${token}` }, signal,
         cache: 'no-store', credentials: 'omit', mode: 'cors', redirect: 'error', referrerPolicy: 'no-referrer',
       }), signal);
       if (response.status === 401 || response.status === 403) throw failure(401);
+      if (response.status === 400 && selected) throw failure(400);
       if (response.status === 429) throw failure(429);
       if (response.status !== 200 || response.redirected || (response.url && response.url !== url)) throw failure(503);
       const aggregate = await readReport(response, signal);
@@ -410,7 +453,7 @@
       const mount = globalThis.CrmVisitorDashboard?.mount;
       if (typeof mount !== 'function') { panel.textContent = '访客分析暂时无法加载，请稍后重试。'; return; }
       next.dashboard = mount(panel, { title: config.title, scope: config.scope,
-        load: (days, { signal }) => load(next, days, signal) });
+        load: (days, { signal, selected }) => load(next, days, signal, selected) });
     }
 
     function hideIfInactive() {
